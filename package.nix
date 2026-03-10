@@ -9,7 +9,7 @@ buildGoModule {
 
   src = ./.;
 
-  vendorHash = "sha256-61EOgY1FQc7q/iWqoSgj4MYs3/xJaIFUa7Yb7o0r1hw=";
+  vendorHash = "sha256-4Rrx8R8B9ACdiW7/69vAyt0a9dzMxj2RWw3YRUmvr7k=";
 
   ldflags = [ "-s" ];
 
