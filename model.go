@@ -169,12 +169,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = len(m.filtered) - 1
 			m.offset = max(0, m.cursor-m.listHeight()+1)
 
+		case "ctrl+u":
+			half := m.listHeight() / 2
+			m.cursor -= half
+			if m.cursor < 0 {
+				m.cursor = 0
+			}
+			if m.cursor < m.offset {
+				m.offset = m.cursor
+			}
+
+		case "ctrl+d":
+			half := m.listHeight() / 2
+			m.cursor += half
+			if m.cursor >= len(m.filtered) {
+				m.cursor = len(m.filtered) - 1
+			}
+			if m.cursor >= m.offset+m.listHeight() {
+				m.offset = m.cursor - m.listHeight() + 1
+			}
+
 		case "esc":
 			if m.searchMode {
 				m.searchMode = false
 				m.search.Blur()
-				m.search.SetValue("")
-				m.applyFilter()
 				return m, nil
 			}
 
@@ -266,7 +284,7 @@ func (m model) View() string {
 	}
 
 	// ── Footer / keybindings ──────────────────────────────────────────────────
-	help := helpStyle.Render("  ↑/↓ navigate · g/G top/bottom · pgup/pgdown · / search · q quit")
+	help := helpStyle.Render(" j/k · g/G · ctrl+u/d half-page · / search · q quit")
 	b.WriteString("\n" + help)
 
 	return b.String()
