@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/sahilm/fuzzy"
 )
 
 // ── Styles ────────────────────────────────────────────────────────────────────
@@ -215,16 +216,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) applyFilter() {
-	q := strings.ToLower(strings.TrimSpace(m.search.Value()))
-	m.filtered = m.filtered[:0]
-	for _, f := range m.fonts {
-		if q == "" || strings.Contains(strings.ToLower(f.family), q) {
-			m.filtered = append(m.filtered, f)
+	q := strings.TrimSpace(m.search.Value())
+	if q == "" {
+		m.filtered = make([]fontFamily, len(m.fonts))
+		copy(m.filtered, m.fonts)
+	} else {
+		matches := fuzzy.FindFrom(q, fontSource(m.fonts))
+		m.filtered = make([]fontFamily, len(matches))
+		for i, match := range matches {
+			m.filtered[i] = m.fonts[match.Index]
 		}
 	}
 	// reset cursor when filter changes
 	m.cursor = 0
 	m.offset = 0
+}
+
+type fontSource []fontFamily
+
+func (s fontSource) String(i int) string {
+	return s[i].family
+}
+
+func (s fontSource) Len() int {
+	return len(s)
 }
 
 func (m model) listHeight() int {
