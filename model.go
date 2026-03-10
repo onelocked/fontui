@@ -151,33 +151,43 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.cursor > 0 {
 				m.cursor--
 				if m.cursor < m.offset {
-					m.offset--
+					m.offset = m.cursor
 				}
 			}
 
 		case "down", "j":
 			if m.cursor < len(m.filtered)-1 {
 				m.cursor++
-				visibleRows := m.listHeight()
-				if m.cursor >= m.offset+visibleRows {
+				// If the cursor is below the visible range, adjust offset
+				for {
+					visible := m.visibleCount()
+					if m.cursor < m.offset+visible {
+						break
+					}
 					m.offset++
 				}
 			}
 
 		case "pgup":
-			m.cursor -= m.listHeight()
+			m.cursor -= m.visibleCount()
 			if m.cursor < 0 {
 				m.cursor = 0
 			}
 			m.offset = m.cursor
 
 		case "pgdown":
-			m.cursor += m.listHeight()
+			visible := m.visibleCount()
+			m.cursor += visible
 			if m.cursor >= len(m.filtered) {
 				m.cursor = len(m.filtered) - 1
 			}
-			if m.cursor >= m.offset+m.listHeight() {
-				m.offset = m.cursor - m.listHeight() + 1
+			// Adjust offset to show the new cursor
+			for {
+				v := m.visibleCount()
+				if m.cursor < m.offset+v {
+					break
+				}
+				m.offset++
 			}
 
 		case "g":
@@ -186,10 +196,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "G":
 			m.cursor = len(m.filtered) - 1
-			m.offset = max(0, m.cursor-m.listHeight()+1)
+			// Adjust offset to show the last item
+			for {
+				v := m.visibleCount()
+				if m.cursor < m.offset+v {
+					break
+				}
+				m.offset++
+			}
 
 		case "ctrl+u":
-			half := m.listHeight() / 2
+			half := m.visibleCount() / 2
 			m.cursor -= half
 			if m.cursor < 0 {
 				m.cursor = 0
@@ -199,13 +216,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case "ctrl+d":
-			half := m.listHeight() / 2
+			half := m.visibleCount() / 2
 			m.cursor += half
 			if m.cursor >= len(m.filtered) {
 				m.cursor = len(m.filtered) - 1
 			}
-			if m.cursor >= m.offset+m.listHeight() {
-				m.offset = m.cursor - m.listHeight() + 1
+			for {
+				v := m.visibleCount()
+				if m.cursor < m.offset+v {
+					break
+				}
+				m.offset++
 			}
 		}
 	}
@@ -213,6 +234,27 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.search, cmd = m.search.Update(msg)
 	return m, cmd
+}
+
+func (m model) visibleCount() int {
+	h := m.listHeight()
+	count := 0
+	lines := 0
+	for i := m.offset; i < len(m.filtered); i++ {
+		itemHeight := 1
+		if m.showStyle {
+			itemHeight += len(m.filtered[i].styles)
+		}
+		if lines+itemHeight > h {
+			if count == 0 {
+				return 1 // Always show at least one
+			}
+			break
+		}
+		lines += itemHeight
+		count++
+	}
+	return count
 }
 
 func (m *model) applyFilter() {
@@ -275,41 +317,49 @@ func (m model) View() string {
 	b.WriteString(searchBox + "\n\n")
 
 	// ── Font list ─────────────────────────────────────────────────────────────
-	visibleRows := m.listHeight()
-	end := m.offset + visibleRows
-	if end > len(m.filtered) {
-		end = len(m.filtered)
-	}
-
+	visibleHeight := m.listHeight()
+	linesRendered := 0
+	
 	if len(m.filtered) == 0 {
 		b.WriteString(dimStyle.Render("No fonts match your search.") + "\n")
+		linesRendered++
 	}
 
-	for i := m.offset; i < end; i++ {
+	for i := m.offset; i < len(m.filtered); i++ {
+		itemHeight := 1
+		if m.showStyle {
+			itemHeight += len(m.filtered[i].styles)
+		}
+
+		if linesRendered+itemHeight > visibleHeight && linesRendered > 0 {
+			break
+		}
+
 		family := m.filtered[i].family
+		if i == m.cursor {
+			prefix := selectedStyle.Render("")
+			b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(family) + "\n")
+		} else {
+			b.WriteString(normalStyle.Render(family) + "\n")
+		}
+		linesRendered++
 
 		if m.showStyle {
-			if i == m.cursor {
-				prefix := selectedStyle.Render("")
-				b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(family) + "\n")
-			} else {
-				b.WriteString(normalStyle.Render(family) + "\n")
-			}
 			for _, style := range m.filtered[i].styles {
 				b.WriteString(dimStyle.Render("  "+style) + "\n")
-			}
-		} else {
-			if i == m.cursor {
-				prefix := selectedStyle.Render("")
-				b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(family) + "\n")
-			} else {
-				b.WriteString(normalStyle.Render(family) + "\n")
+				linesRendered++
 			}
 		}
 	}
 
+	// Fill remaining space with empty lines to keep footer at the bottom
+	for linesRendered < visibleHeight {
+		b.WriteString("\n")
+		linesRendered++
+	}
+
 	// ── Scrollbar hint ────────────────────────────────────────────────────────
-	if len(m.filtered) > visibleRows {
+	if len(m.filtered) > 0 {
 		pct := int(float64(m.cursor+1) / float64(len(m.filtered)) * 100)
 		b.WriteString(dimStyle.Render(fmt.Sprintf("── %d%% ──", pct)) + "\n")
 	}
