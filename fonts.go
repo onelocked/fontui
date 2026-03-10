@@ -8,13 +8,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-type font struct {
+type fontFamily struct {
 	family string
-	style  string
+	styles []string
 }
 
 type fontsLoadedMsg struct {
-	fonts []font
+	fonts []fontFamily
 	err   error
 }
 
@@ -24,8 +24,7 @@ func loadFonts() tea.Msg {
 		return fontsLoadedMsg{err: err}
 	}
 
-	seen := make(map[string]bool)
-	var fonts []font
+	families := make(map[string]map[string]bool)
 
 	for _, line := range strings.Split(string(out), "\n") {
 		idx := strings.Index(line, ":style=")
@@ -34,14 +33,24 @@ func loadFonts() tea.Msg {
 		}
 		family := strings.TrimSpace(line[:idx])
 		style := strings.TrimSpace(line[idx+7:])
-		if family == "" {
+		if family == "" || style == "" {
 			continue
 		}
-		key := strings.ToLower(family)
-		if !seen[key] {
-			seen[key] = true
-			fonts = append(fonts, font{family: family, style: style})
+
+		if families[family] == nil {
+			families[family] = make(map[string]bool)
 		}
+		families[family][style] = true
+	}
+
+	var fonts []fontFamily
+	for family, styles := range families {
+		styleList := make([]string, 0, len(styles))
+		for style := range styles {
+			styleList = append(styleList, style)
+		}
+		sort.Strings(styleList)
+		fonts = append(fonts, fontFamily{family: family, styles: styleList})
 	}
 
 	sort.Slice(fonts, func(i, j int) bool {

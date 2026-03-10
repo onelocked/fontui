@@ -73,8 +73,8 @@ type model struct {
 	state      state
 	searchMode bool
 	showStyle  bool
-	fonts      []font
-	filtered   []font
+	fonts      []fontFamily
+	filtered   []fontFamily
 	cursor     int
 	offset     int
 	search     textinput.Model
@@ -271,15 +271,25 @@ func (m model) View() string {
 	}
 
 	for i := m.offset; i < end; i++ {
-		name := m.filtered[i].family
-		if m.showStyle && m.filtered[i].style != "" {
-			name = name + " - " + m.filtered[i].style
-		}
-		if i == m.cursor {
-			prefix := selectedStyle.Render("")
-			b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(name) + "\n")
+		family := m.filtered[i].family
+
+		if m.showStyle {
+			if i == m.cursor {
+				prefix := selectedStyle.Render("")
+				b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(family) + "\n")
+			} else {
+				b.WriteString(normalStyle.Render(family) + "\n")
+			}
+			for _, style := range m.filtered[i].styles {
+				b.WriteString(dimStyle.Render("  "+style) + "\n")
+			}
 		} else {
-			b.WriteString(normalStyle.Render(name) + "\n")
+			if i == m.cursor {
+				prefix := selectedStyle.Render("")
+				b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(family) + "\n")
+			} else {
+				b.WriteString(normalStyle.Render(family) + "\n")
+			}
 		}
 	}
 
