@@ -206,21 +206,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.cursor >= m.offset+m.listHeight() {
 				m.offset = m.cursor - m.listHeight() + 1
 			}
-
-		case "esc":
-			if m.searchMode {
-				m.searchMode = false
-				m.search.Blur()
-				return m, nil
-			}
-
-		default:
-			if m.searchMode {
-				var cmd tea.Cmd
-				m.search, cmd = m.search.Update(msg)
-				m.applyFilter()
-				return m, cmd
-			}
 		}
 	}
 
