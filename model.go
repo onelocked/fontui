@@ -2,13 +2,15 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/sahilm/fuzzy"
+	"github.com/junegunn/fzf/src/algo"
+	"github.com/junegunn/fzf/src/util"
 )
 
 // ── Styles ────────────────────────────────────────────────────────────────────
@@ -79,6 +81,7 @@ const (
 )
 
 type clearGlowMsg string
+type fuzzySelectMsg int // No longer used, but kept to minimize changes for now
 
 type model struct {
 	state       state
@@ -149,6 +152,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.searchMode = false
 				m.search.Blur()
 				return m, tea.Batch(cmds...)
+			case "enter":
+				m.searchMode = false
+				m.search.Blur()
+				return m, tea.Batch(cmds...)
 			default:
 				var cmd tea.Cmd
 				m.search, cmd = m.search.Update(msg)
@@ -164,6 +171,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(append(cmds, textinput.Blink)...)
 
 		case "s":
+
 			m.showStyle = !m.showStyle
 
 		case "ctrl+c", "q":
@@ -253,9 +261,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	var cmd tea.Cmd
-	m.search, cmd = m.search.Update(msg)
-	return m, tea.Batch(append(cmds, cmd)...)
+	return m, tea.Batch(cmds...)
 }
 
 func clearGlow(key string) tea.Cmd {
@@ -291,25 +297,38 @@ func (m *model) applyFilter() {
 		m.filtered = make([]fontFamily, len(m.fonts))
 		copy(m.filtered, m.fonts)
 	} else {
-		matches := fuzzy.FindFrom(q, fontSource(m.fonts))
-		m.filtered = make([]fontFamily, len(matches))
-		for i, match := range matches {
-			m.filtered[i] = m.fonts[match.Index]
+		type result struct {
+			font  fontFamily
+			score int
+		}
+		var results []result
+		
+		slab := util.MakeSlab(100*1024, 2048)
+		pattern := []rune(q)
+
+		for _, f := range m.fonts {
+			chars := util.ToChars([]byte(f.family))
+			res, _ := algo.FuzzyMatchV2(false, true, true, &chars, pattern, true, slab)
+			if res.Score > 0 {
+				results = append(results, result{font: f, score: res.Score})
+			}
+		}
+
+		sort.Slice(results, func(i, j int) bool {
+			if results[i].score != results[j].score {
+				return results[i].score > results[j].score
+			}
+			return strings.ToLower(results[i].font.family) < strings.ToLower(results[j].font.family)
+		})
+
+		m.filtered = make([]fontFamily, len(results))
+		for i, res := range results {
+			m.filtered[i] = res.font
 		}
 	}
 	// reset cursor when filter changes
 	m.cursor = 0
 	m.offset = 0
-}
-
-type fontSource []fontFamily
-
-func (s fontSource) String(i int) string {
-	return s[i].family
-}
-
-func (s fontSource) Len() int {
-	return len(s)
 }
 
 func (m model) listHeight() int {
