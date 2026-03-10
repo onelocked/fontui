@@ -72,6 +72,7 @@ const (
 type model struct {
 	state      state
 	searchMode bool
+	showStyle  bool
 	fonts      []font
 	filtered   []font
 	cursor     int
@@ -119,11 +120,28 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if m.searchMode {
+			switch msg.String() {
+			case "esc":
+				m.searchMode = false
+				m.search.Blur()
+				return m, nil
+			default:
+				var cmd tea.Cmd
+				m.search, cmd = m.search.Update(msg)
+				m.applyFilter()
+				return m, cmd
+			}
+		}
+
 		switch msg.String() {
 		case "/":
 			m.searchMode = true
 			m.search.Focus()
 			return m, textinput.Blink
+
+		case "s":
+			m.showStyle = !m.showStyle
 
 		case "ctrl+c", "q":
 			return m, tea.Quit
@@ -269,6 +287,9 @@ func (m model) View() string {
 
 	for i := m.offset; i < end; i++ {
 		name := m.filtered[i].family
+		if m.showStyle && m.filtered[i].style != "" {
+			name = name + " - " + m.filtered[i].style
+		}
 		if i == m.cursor {
 			prefix := selectedStyle.Render("")
 			b.WriteString(prefix + lipgloss.NewStyle().Foreground(highlight).Bold(true).Render(name) + "\n")
@@ -284,7 +305,7 @@ func (m model) View() string {
 	}
 
 	// ── Footer / keybindings ──────────────────────────────────────────────────
-	help := helpStyle.Render(" j/k · g/G · ctrl+u/d half-page · / search · q quit")
+	help := helpStyle.Render(" j/k · g/G · ctrl+u/d half-page · / search · s style · q quit")
 	b.WriteString("\n" + help)
 
 	return b.String()

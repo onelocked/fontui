@@ -10,6 +10,7 @@ import (
 
 type font struct {
 	family string
+	style  string
 }
 
 type fontsLoadedMsg struct {
@@ -18,7 +19,7 @@ type fontsLoadedMsg struct {
 }
 
 func loadFonts() tea.Msg {
-	out, err := exec.Command("fc-list", ":", "family").Output()
+	out, err := exec.Command("fc-list", ":", "family", "style").Output()
 	if err != nil {
 		return fontsLoadedMsg{err: err}
 	}
@@ -27,17 +28,19 @@ func loadFonts() tea.Msg {
 	var fonts []font
 
 	for _, line := range strings.Split(string(out), "\n") {
-		// fc-list can return comma-separated families per line
-		for _, part := range strings.Split(line, ",") {
-			name := strings.TrimSpace(part)
-			if name == "" {
-				continue
-			}
-			key := strings.ToLower(name)
-			if !seen[key] {
-				seen[key] = true
-				fonts = append(fonts, font{family: name})
-			}
+		idx := strings.Index(line, ":style=")
+		if idx == -1 {
+			continue
+		}
+		family := strings.TrimSpace(line[:idx])
+		style := strings.TrimSpace(line[idx+7:])
+		if family == "" {
+			continue
+		}
+		key := strings.ToLower(family)
+		if !seen[key] {
+			seen[key] = true
+			fonts = append(fonts, font{family: family, style: style})
 		}
 	}
 
