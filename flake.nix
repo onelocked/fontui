@@ -10,6 +10,7 @@
     {
       nixpkgs,
       systems,
+      self,
       ...
     }:
     let
@@ -17,9 +18,9 @@
       forEachPkgs = f: lib.genAttrs (import systems) (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      # packages = forEachPkgs (pkgs: {
-      #   default = pkgs.callPackage ./nix { };
-      # });
+      packages = forEachPkgs (pkgs: {
+        default = pkgs.callPackage ./package.nix { inherit self; };
+      });
 
       devShells = forEachPkgs (pkgs: {
         default = pkgs.mkShell {
