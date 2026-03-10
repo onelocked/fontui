@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -45,8 +46,15 @@ var (
 			Bold(true)
 
 	helpStyle = lipgloss.NewStyle().
-			Foreground(subtle).
-			MarginTop(1)
+			Foreground(subtle)
+
+	activeStyle = lipgloss.NewStyle().
+			Foreground(accent).
+			Bold(true)
+
+	glowStyle = lipgloss.NewStyle().
+			Foreground(highlight).
+			Bold(true)
 
 	borderStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -70,18 +78,21 @@ const (
 	stateSearch
 )
 
+type clearGlowMsg string
+
 type model struct {
-	state      state
-	searchMode bool
-	showStyle  bool
-	fonts      []fontFamily
-	filtered   []fontFamily
-	cursor     int
-	offset     int
-	search     textinput.Model
-	err        error
-	width      int
-	height     int
+	state       state
+	searchMode  bool
+	showStyle   bool
+	fonts       []fontFamily
+	filtered    []fontFamily
+	cursor      int
+	offset      int
+	search      textinput.Model
+	err         error
+	width       int
+	height      int
+	pressedKeys map[string]bool
 }
 
 func newModel() model {
@@ -90,8 +101,9 @@ func newModel() model {
 	ti.CharLimit = 64
 
 	return model{
-		state:  stateLoading,
-		search: ti,
+		state:       stateLoading,
+		search:      ti,
+		pressedKeys: make(map[string]bool),
 	}
 }
 
@@ -102,7 +114,13 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
+
 	switch msg := msg.(type) {
+
+	case clearGlowMsg:
+		delete(m.pressedKeys, string(msg))
+		return m, nil
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -121,25 +139,29 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		key := msg.String()
+		m.pressedKeys[key] = true
+		cmds = append(cmds, clearGlow(key))
+
 		if m.searchMode {
-			switch msg.String() {
+			switch key {
 			case "esc":
 				m.searchMode = false
 				m.search.Blur()
-				return m, nil
+				return m, tea.Batch(cmds...)
 			default:
 				var cmd tea.Cmd
 				m.search, cmd = m.search.Update(msg)
 				m.applyFilter()
-				return m, cmd
+				return m, tea.Batch(append(cmds, cmd)...)
 			}
 		}
 
-		switch msg.String() {
+		switch key {
 		case "/":
 			m.searchMode = true
 			m.search.Focus()
-			return m, textinput.Blink
+			return m, tea.Batch(append(cmds, textinput.Blink)...)
 
 		case "s":
 			m.showStyle = !m.showStyle
@@ -233,7 +255,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	m.search, cmd = m.search.Update(msg)
-	return m, cmd
+	return m, tea.Batch(append(cmds, cmd)...)
+}
+
+func clearGlow(key string) tea.Cmd {
+	return tea.Tick(time.Millisecond*200, func(t time.Time) tea.Msg {
+		return clearGlowMsg(key)
+	})
 }
 
 func (m model) visibleCount() int {
@@ -365,8 +393,31 @@ func (m model) View() string {
 	}
 
 	// ── Footer / keybindings ──────────────────────────────────────────────────
-	help := helpStyle.Render(" j/k · g/G · ctrl+u/d half-page · / search · s style · q quit")
-	b.WriteString("\n" + help)
+	styleKey := func(key string, label string, active bool) string {
+		s := helpStyle
+		if m.pressedKeys[key] {
+			s = glowStyle
+		} else if active {
+			s = activeStyle
+		}
+		return s.Render(label)
+	}
+
+	sep := helpStyle.Render(" · ")
+	var footer strings.Builder
+	footer.WriteString(styleKey("j", "j", false) + helpStyle.Render("/") + styleKey("k", "k", false))
+	footer.WriteString(sep)
+	footer.WriteString(styleKey("g", "g", false) + helpStyle.Render("/") + styleKey("G", "G", false))
+	footer.WriteString(sep)
+	footer.WriteString(styleKey("ctrl+u", "ctrl+u", false) + helpStyle.Render("/") + styleKey("ctrl+d", "d", false) + helpStyle.Render(" half-page"))
+	footer.WriteString(sep)
+	footer.WriteString(styleKey("/", "/", m.searchMode) + helpStyle.Render(" search"))
+	footer.WriteString(sep)
+	footer.WriteString(styleKey("s", "s", m.showStyle) + helpStyle.Render(" style"))
+	footer.WriteString(sep)
+	footer.WriteString(styleKey("q", "q", false) + helpStyle.Render(" quit"))
+
+	b.WriteString("\n " + footer.String())
 
 	return b.String()
 }
