@@ -19,7 +19,8 @@ type fontsLoadedMsg struct {
 }
 
 func loadFonts() tea.Msg {
-	out, err := exec.Command("fc-list", ":", "family", "style").Output()
+	// Use format to get "Family|Style" pairs clearly
+	out, err := exec.Command("fc-list", "--format=%{family[0]}|%{style[0]}\n").Output()
 	if err != nil {
 		return fontsLoadedMsg{err: err}
 	}
@@ -27,20 +28,23 @@ func loadFonts() tea.Msg {
 	families := make(map[string]map[string]bool)
 
 	for _, line := range strings.Split(string(out), "\n") {
-		idx := strings.Index(line, ":style=")
-		if idx == -1 {
+		parts := strings.Split(line, "|")
+		if len(parts) < 2 {
 			continue
 		}
-		family := strings.TrimSpace(line[:idx])
-		style := strings.TrimSpace(line[idx+7:])
-		if family == "" || style == "" {
+		family := strings.TrimSpace(parts[0])
+		style := strings.TrimSpace(parts[1])
+		
+		if family == "" {
 			continue
 		}
 
 		if families[family] == nil {
 			families[family] = make(map[string]bool)
 		}
-		families[family][style] = true
+		if style != "" {
+			families[family][style] = true
+		}
 	}
 
 	var fonts []fontFamily
