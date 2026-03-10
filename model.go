@@ -66,25 +66,26 @@ const (
 	stateLoading state = iota
 	stateBrowsing
 	stateError
+	stateSearch
 )
 
 type model struct {
-	state    state
-	fonts    []font
-	filtered []font
-	cursor   int
-	offset   int
-	search   textinput.Model
-	err      error
-	width    int
-	height   int
+	state      state
+	searchMode bool
+	fonts      []font
+	filtered   []font
+	cursor     int
+	offset     int
+	search     textinput.Model
+	err        error
+	width      int
+	height     int
 }
 
 func newModel() model {
 	ti := textinput.New()
-	ti.Placeholder = "Search fonts…"
+	ti.Placeholder = "Search fonts… (/ to start)"
 	ti.CharLimit = 64
-	ti.Focus()
 
 	return model{
 		state:  stateLoading,
@@ -119,6 +120,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		switch msg.String() {
+		case "/":
+			m.searchMode = true
+			m.search.Focus()
+			return m, textinput.Blink
+
 		case "ctrl+c", "q":
 			return m, tea.Quit
 
@@ -163,12 +169,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = len(m.filtered) - 1
 			m.offset = max(0, m.cursor-m.listHeight()+1)
 
+		case "esc":
+			if m.searchMode {
+				m.searchMode = false
+				m.search.Blur()
+				m.search.SetValue("")
+				m.applyFilter()
+				return m, nil
+			}
+
 		default:
-			// pass key to search input
-			var cmd tea.Cmd
-			m.search, cmd = m.search.Update(msg)
-			m.applyFilter()
-			return m, cmd
+			if m.searchMode {
+				var cmd tea.Cmd
+				m.search, cmd = m.search.Update(msg)
+				m.applyFilter()
+				return m, cmd
+			}
 		}
 	}
 
@@ -250,7 +266,7 @@ func (m model) View() string {
 	}
 
 	// ── Footer / keybindings ──────────────────────────────────────────────────
-	help := helpStyle.Render("  ↑/↓ navigate · g/G top/bottom · pgup/pgdn · q quit")
+	help := helpStyle.Render("  ↑/↓ navigate · g/G top/bottom · pgup/pgdown · / search · q quit")
 	b.WriteString("\n" + help)
 
 	return b.String()
