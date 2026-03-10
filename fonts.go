@@ -11,6 +11,7 @@ import (
 type fontFamily struct {
 	family string
 	styles []string
+	isMono bool
 }
 
 type fontsLoadedMsg struct {
@@ -19,7 +20,19 @@ type fontsLoadedMsg struct {
 }
 
 func loadFonts() tea.Msg {
-	// Use format to get "Family|Style" pairs clearly
+	// 1. Get monospaced font families
+	monoOut, err := exec.Command("fc-list", ":mono", "family").Output()
+	isMono := make(map[string]bool)
+	if err == nil {
+		for _, line := range strings.Split(string(monoOut), "\n") {
+			family := strings.TrimSpace(strings.Split(line, ":")[0])
+			if family != "" {
+				isMono[family] = true
+			}
+		}
+	}
+
+	// 2. Get all fonts with family|style format
 	out, err := exec.Command("fc-list", "--format=%{family[0]}|%{style[0]}\n").Output()
 	if err != nil {
 		return fontsLoadedMsg{err: err}
@@ -54,7 +67,11 @@ func loadFonts() tea.Msg {
 			styleList = append(styleList, style)
 		}
 		sort.Strings(styleList)
-		fonts = append(fonts, fontFamily{family: family, styles: styleList})
+		fonts = append(fonts, fontFamily{
+			family: family,
+			styles: styleList,
+			isMono: isMono[family],
+		})
 	}
 
 	sort.Slice(fonts, func(i, j int) bool {

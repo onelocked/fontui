@@ -87,6 +87,7 @@ type model struct {
 	state       state
 	searchMode  bool
 	showStyle   bool
+	showMono    bool
 	fonts       []fontFamily
 	filtered    []fontFamily
 	cursor      int
@@ -173,6 +174,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "s":
 
 			m.showStyle = !m.showStyle
+
+		case "m":
+			m.showMono = !m.showMono
+			m.applyFilter()
 
 		case "ctrl+c", "q":
 			return m, tea.Quit
@@ -293,38 +298,43 @@ func (m model) visibleCount() int {
 
 func (m *model) applyFilter() {
 	q := strings.TrimSpace(m.search.Value())
-	if q == "" {
-		m.filtered = make([]fontFamily, len(m.fonts))
-		copy(m.filtered, m.fonts)
-	} else {
-		type result struct {
-			font  fontFamily
-			score int
-		}
-		var results []result
-		
-		slab := util.MakeSlab(100*1024, 2048)
-		pattern := []rune(q)
+	
+	type result struct {
+		font  fontFamily
+		score int
+	}
+	var results []result
+	
+	slab := util.MakeSlab(100*1024, 2048)
+	pattern := []rune(q)
 
-		for _, f := range m.fonts {
+	for _, f := range m.fonts {
+		// First check mono filter if active
+		if m.showMono && !f.isMono {
+			continue
+		}
+
+		if q == "" {
+			results = append(results, result{font: f, score: 0})
+		} else {
 			chars := util.ToChars([]byte(f.family))
 			res, _ := algo.FuzzyMatchV2(false, true, true, &chars, pattern, true, slab)
 			if res.Score > 0 {
 				results = append(results, result{font: f, score: res.Score})
 			}
 		}
+	}
 
-		sort.Slice(results, func(i, j int) bool {
-			if results[i].score != results[j].score {
-				return results[i].score > results[j].score
-			}
-			return strings.ToLower(results[i].font.family) < strings.ToLower(results[j].font.family)
-		})
-
-		m.filtered = make([]fontFamily, len(results))
-		for i, res := range results {
-			m.filtered[i] = res.font
+	sort.Slice(results, func(i, j int) bool {
+		if results[i].score != results[j].score {
+			return results[i].score > results[j].score
 		}
+		return strings.ToLower(results[i].font.family) < strings.ToLower(results[j].font.family)
+	})
+
+	m.filtered = make([]fontFamily, len(results))
+	for i, res := range results {
+		m.filtered[i] = res.font
 	}
 	// reset cursor when filter changes
 	m.cursor = 0
@@ -433,6 +443,8 @@ func (m model) View() string {
 	footer.WriteString(styleKey("/", "/", m.searchMode) + helpStyle.Render(" search"))
 	footer.WriteString(sep)
 	footer.WriteString(styleKey("s", "s", m.showStyle) + helpStyle.Render(" style"))
+	footer.WriteString(sep)
+	footer.WriteString(styleKey("m", "m", m.showMono) + helpStyle.Render(" mono"))
 	footer.WriteString(sep)
 	footer.WriteString(styleKey("q", "q", false) + helpStyle.Render(" quit"))
 
